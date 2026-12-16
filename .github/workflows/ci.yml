@@ -1,0 +1,96 @@
+# Bloom Verb CI (public source repo): build, test and validate on macOS, Windows and Linux.
+# GitHub-hosted runners only.
+#
+# The core tests include a checksum of the Hardware core's output, so the bit-exact model is
+# checked on Clang, MSVC and GCC.
+
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  BUILD_TYPE: Release
+  PLUGINVAL_STRICTNESS: 10
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macOS,   os: macos-latest }
+          - { name: Windows, os: windows-latest }
+          - { name: Linux,   os: ubuntu-22.04 }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libasound2-dev libjack-jackd2-dev libfreetype6-dev libfontconfig1-dev \
+            libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev \
+            libxrandr-dev libxrender-dev libxi-dev libglu1-mesa-dev mesa-common-dev xvfb
+
+      - name: Cache JUCE download
+        uses: actions/cache@v4
+        with:
+          path: build/_deps/juce-src
+          key: juce-${{ runner.os }}-${{ hashFiles('CMakeLists.txt') }}
+
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=$BUILD_TYPE -DBLOOMVERB_COPY_PLUGIN=OFF
+
+      - name: Build
+        run: cmake --build build --config $BUILD_TYPE --parallel 4   # bounded: unlimited make -j can run a runner out of memory
+
+      - name: Core tests
+        run: ctest --test-dir build -C $BUILD_TYPE --output-on-failure
+
+      - name: pluginval (VST3)
+        run: |
+          VST3="build/BloomVerb_artefacts/$BUILD_TYPE/VST3/Bloom Verb.vst3"
+          case "$RUNNER_OS" in
+            macOS)
+              curl -fsSL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip
+              unzip -oq pluginval.zip -d pluginval
+              PLUGINVAL=./pluginval/pluginval.app/Contents/MacOS/pluginval ;;
+            Windows)
+              curl -fsSL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip
+              7z x -y -opluginval pluginval.zip > /dev/null
+              PLUGINVAL=./pluginval/pluginval.exe ;;
+            Linux)
+              curl -fsSL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Linux.zip
+              unzip -oq pluginval.zip -d pluginval
+              PLUGINVAL="xvfb-run -a ./pluginval/pluginval" ;;
+          esac
+          $PLUGINVAL --strictness-level $PLUGINVAL_STRICTNESS --validate-in-process --validate "$VST3"
+
+      - name: auval and pluginval (AU)
+        if: runner.os == 'macOS'
+        run: |
+          COMPS="$HOME/Library/Audio/Plug-Ins/Components"
+          mkdir -p "$COMPS"
+          cp -R "build/BloomVerb_artefacts/$BUILD_TYPE/AU/Bloom Verb.component" "$COMPS/"
+          killall -9 AudioComponentRegistrar 2>/dev/null || true
+          auval -v aufx Blm2 Blsh
+          ./pluginval/pluginval.app/Contents/MacOS/pluginval --strictness-level $PLUGINVAL_STRICTNESS \
+            --validate-in-process --validate "$COMPS/Bloom Verb.component"

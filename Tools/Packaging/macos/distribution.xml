@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bloom Verb. Copyright (C) 2026 Blush Audio. SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- productbuild distribution for the macOS installer; Tools/Packaging/package.sh fills in @VERSION@. -->
+<installer-gui-script minSpecVersion="2">
+    <title>Bloom Verb @VERSION@</title>
+    <organization>com.blushaudio</organization>
+    <license file="LICENSE.txt"/>
+    <readme file="THIRD-PARTY-NOTICES.txt"/>
+    <options customize="allow" require-scripts="false" hostArchitectures="arm64,x86_64"/>
+    <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
+    <os-version min="11.0"/>
+    <choices-outline>
+        <line choice="au"/>
+        <line choice="vst3"/>
+    </choices-outline>
+    <choice id="au" title="Audio Unit" description="Installs Bloom Verb.component in /Library/Audio/Plug-Ins/Components.">
+        <pkg-ref id="com.blushaudio.bloomverb.au"/>
+    </choice>
+    <choice id="vst3" title="VST3" description="Installs Bloom Verb.vst3 in /Library/Audio/Plug-Ins/VST3.">
+        <pkg-ref id="com.blushaudio.bloomverb.vst3"/>
+    </choice>
+    <pkg-ref id="com.blushaudio.bloomverb.au" version="@VERSION@">BloomVerb-au.pkg</pkg-ref>
+    <pkg-ref id="com.blushaudio.bloomverb.vst3" version="@VERSION@">BloomVerb-vst3.pkg</pkg-ref>
+</installer-gui-script>

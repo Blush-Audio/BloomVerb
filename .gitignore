@@ -1,0 +1,6 @@
+build/
+.DS_Store
+*.xcuserstate
+
+# Ableton listening-test project (local only)
+Bloom Verb Testing Project/
